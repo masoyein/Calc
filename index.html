@@ -1,0 +1,198 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="my">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>အတိုးတွက်စက်</title>
+    <style>
+        body {
+            font-family: 'Noto Sans Myanmar', sans-serif;
+            background-color: #f4f4f4;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            direction: ltr;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 600px;
+        }
+        h1 {
+            text-align: center;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+        }
+        input, select {
+            width: 100%;
+            padding: 8px;
+            margin-bottom: 15px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        .radio-group {
+            margin-bottom: 15px;
+        }
+        button {
+            width: 100%;
+            padding: 10px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:hover {
+            background: #45a049;
+        }
+        #result {
+            margin-top: 20px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 20px;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: right;
+        }
+        th {
+            background: #f2f2f2;
+        }
+        .summary {
+            font-weight: bold;
+        }
+        .info {
+            margin-bottom: 15px;
+            font-size: 14px;
+            color: #555;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>အတိုးတွက်စက်</h1>
+        <label for="principal">မူရင်း မတည်ငွေ (ကျပ်):</label>
+        <input type="number" id="principal" placeholder="ဥပမာ: 100000">
+
+        <label for="rate">လစဉ် အတိုးနှုန်း (%):</label>
+        <input type="number" id="rate" placeholder="ဥပမာ: 10 (တစ်လ ၁၀%)">
+
+        <div class="radio-group">
+            <label><input type="radio" name="interestType" value="simple"> ပုံမှန်တိုး (Simple)</label>
+            <label><input type="radio" name="interestType" value="compound" checked> နှစ်ချုပ်အတိုး (Compound)</label>
+        </div>
+
+        <label for="time">အချိန်ကာလ:</label>
+        <input type="number" id="time" placeholder="ဥပမာ: 12">
+
+        <label for="unit">ယူနစ်:</label>
+        <select id="unit">
+            <option value="months">လ</option>
+            <option value="years">နှစ်</option>
+        </select>
+
+        <button onclick="calculate()">တွက်ချက်ပါ</button>
+
+        <div id="result"></div>
+    </div>
+
+    <script>
+        function calculate() {
+            const principal = parseFloat(document.getElementById('principal').value);
+            const monthlyRate = parseFloat(document.getElementById('rate').value) / 100;
+            const time = parseFloat(document.getElementById('time').value);
+            const unit = document.getElementById('unit').value;
+            const interestType = document.querySelector('input[name="interestType"]:checked').value;
+
+            if (isNaN(principal) || isNaN(monthlyRate) || isNaN(time) || principal <= 0 || monthlyRate <= 0 || time <= 0) {
+                alert('မှန်ကန်သော ဂဏန်းများကို ထည့်ပါ။');
+                return;
+            }
+
+            let totalMonths = unit === 'years' ? time * 12 : time;
+            let balance = principal;
+            let cumulativeInterest = 0;
+
+            let tableHTML = '<table><tr><th>ကာလ</th><th>အစ ပမာဏ</th><th>ဤကာလ အတိုး</th><th>အဆုံး ပမာဏ</th></tr>';
+
+            if (interestType === 'simple') {
+                // Simple Interest: A = P * r * t
+                const totalInterest = principal * monthlyRate * totalMonths;
+                balance = principal + totalInterest;
+                tableHTML += `<tr><td>${unit === 'years' ? time + ' နှစ် (' + totalMonths + ' လ)' : time + ' လ'}</td><td>${principal.toFixed(2)}</td><td>${totalInterest.toFixed(2)}</td><td>${balance.toFixed(2)}</td></tr>`;
+                cumulativeInterest = totalInterest;
+            } else {
+                // Compound Interest: A = P * (1 + r)^t
+                for (let month = 1; month <= totalMonths; month++) {
+                    const starting = balance;
+                    const monthInterest = balance * monthlyRate;
+                    balance += monthInterest;
+                    cumulativeInterest += monthInterest;
+
+                    if (month % 12 === 0 || month === totalMonths) {
+                        const periodLabel = month % 12 === 0 ? `နှစ် ${month / 12}` : `${month} လ`;
+                        tableHTML += `<tr><td>${periodLabel}</td><td>${starting.toFixed(2)}</td><td>${monthInterest.toFixed(2)}</td><td>${balance.toFixed(2)}</td></tr>`;
+                    }
+                }
+            }
+
+            tableHTML += '</table>';
+            tableHTML += `<p class="summary">စုစုပေါင်း အတိုး: ${cumulativeInterest.toFixed(2)} ကျပ်</p>`;
+            tableHTML += `<p class="summary">နောက်ဆုံး ပမာဏ: ${balance.toFixed(2)} ကျပ်</p>`;
+            tableHTML += `<p class="info">တွက်ချက်မှု: ${interestType === 'simple' ? 'ပုံမှန်တိုး (Simple Interest)' : 'နှစ်ချုပ်အတိုး (Monthly Compound Interest)'}, လစဉ်အတိုးနှုန်း: ${(monthlyRate * 100).toFixed(2)}% (နှစ်စဉ် ${(monthlyRate * 12 * 100).toFixed(2)}%)</p>`;
+
+            document.getElementById('result').innerHTML = tableHTML;
+        }
+    </script>
+</body>
+</html>
